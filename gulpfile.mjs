@@ -1,32 +1,41 @@
 /* jshint node:true */
 
-var gulp = require( 'gulp' ),
-  path = require( 'path' ),
-  copy = require( 'gulp-copy' ),
-  notify = require( 'gulp-notify' ),
-  uglifycss = require( 'gulp-uglifycss' ),
-  uglify = require( 'gulp-uglify' ),
-  fs = require( 'fs' ),
-  plumber = require( 'gulp-plumber' ),
-  sourcemaps = require( 'gulp-sourcemaps' ),
-  zip = require( 'gulp-zip' ),
-  concat = require( 'gulp-concat' );
+import gulp from 'gulp';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import copy from 'gulp-copy';
+import notify from 'gulp-notify';
+import uglifycss from 'gulp-uglifycss';
+import terser from 'gulp-terser';
+import fs from 'fs';
+import plumber from 'gulp-plumber';
+import sourcemaps from 'gulp-sourcemaps';
+import zip from 'gulp-zip';
+import concat from 'gulp-concat';
 
-var manifest = require( './manifest.json' ),
-  popupJS = [
-    'lib/controller_communicator.js',
-    'lib/utils.js',
-    'popup.js'
-  ],
-  optionsCSS = [ 'chrome-bootstrap.css', 'options.css' ],
-  optionsJS = [
-    'lib/jsrender.min.js',
-    'lib/utils.js',
-    'lib/controller_communicator.js',
-    'options.js'
-  ],
-  contentJS = manifest.content_scripts[0].js,
-  contentCSS = manifest.content_scripts[0].css;
+// ES modules don't have __dirname, so we need to create it
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Import JSON files
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const manifest = require('./manifest.json');
+
+const popupJS = [
+  'lib/controller_communicator.js',
+  'lib/utils.js',
+  'popup.js'
+];
+const optionsCSS = [ 'chrome-bootstrap.css', 'options.css' ];
+const optionsJS = [
+  'lib/jsrender.min.js',
+  'lib/utils.js',
+  'lib/controller_communicator.js',
+  'options.js'
+];
+const contentJS = manifest.content_scripts[0].js;
+const contentCSS = manifest.content_scripts[0].css;
 
 function buildCSS( src, destFile ) {
   return gulp.src( src )
@@ -44,11 +53,11 @@ function buildJS ( src, destFile ) {
   return gulp.src( src )
     .pipe( plumber( {
       errorHandler: notify.onError( function ( error ) {
-        return error.name + ': ' + error.message + '\n' + error.cause.filename + '[' + error.cause.line + ':' + error.cause.col + '] ' + error.cause.message;
+        return error.name + ': ' + error.message + '\n' + (error.cause ? error.cause.filename + '[' + error.cause.line + ':' + error.cause.col + '] ' + error.cause.message : '');
       } )
     } ) )
     .pipe( sourcemaps.init() )
-    .pipe( uglify() )
+    .pipe( terser() )
     .pipe( plumber.stop() )
     .pipe( concat( destFile ) )
     .pipe( sourcemaps.write( 'maps' ) )
@@ -61,8 +70,9 @@ function buildJS ( src, destFile ) {
 }
 
 function copyProjectFiles ( ) {
+  // Reload manifest.json
   delete require.cache[ path.resolve( './manifest.json' ) ];
-  var manifest = require( './manifest.json' );
+  const manifest = require( './manifest.json' );
   manifest.content_scripts[ 0 ].css = [ 'content.min.css' ];
   manifest.content_scripts[ 0 ].js = [ 'content.min.js' ];
   manifest.background.service_worker = 'background.min.js';
@@ -72,6 +82,11 @@ function copyProjectFiles ( ) {
   }
   fs.writeFileSync( './build/manifest.json', JSON.stringify( manifest, null, 2 ) );
 
+  // Create lib/images if it doesn't exist
+  if ( !fs.existsSync( './lib/images' ) ) {
+    fs.mkdirSync( './lib/images', { recursive: true } );
+  }
+
   return gulp.src( [
     'README.md',
     './images/**/*',
@@ -79,7 +94,7 @@ function copyProjectFiles ( ) {
     'options.html',
     'popup.html',
     './lib/images/**/*'
-  ] )
+  ], { allowEmpty: true } )
     .pipe( copy( './build/' ) )
     .pipe( gulp.dest( './' ) )
     .pipe( notify( {
@@ -89,17 +104,18 @@ function copyProjectFiles ( ) {
     } ) );
 }
 
-function package () {
+function createDistributionZip () {
+  const version = require( './build/manifest.json' ).version;
+  const zipFileName = `DelugeFlow-${version}.zip`;
 
   return gulp.src( 'build/**/*' )
-    .pipe( zip( 'DelugeFlow-' + require( './build/manifest.json' ).version + '.zip' ) )
+    .pipe( zip( zipFileName ) )
     .pipe( gulp.dest( 'dist' ) )
     .pipe( notify( {
       title: 'Gulp',
       message: 'Packaged...',
       onLast: true
     } ) );
-
 }
 
 function buildContentCSS () {
@@ -127,24 +143,24 @@ function buildPopupJS () {
 }
 
 function watch () {
-
   gulp.watch( contentCSS, buildContentCSS );
-
   gulp.watch( contentJS, buildContentJS );
-
   gulp.watch( optionsJS, buildOptionsJS );
-
   gulp.watch( optionsCSS, buildOptionsCSS );
-
   gulp.watch( ['background.js'], buildBackgroundJS );
-
   gulp.watch( popupJS, buildPopupJS );
-
   gulp.watch( [ '*.json', '*.html', '_locales/**/*', 'images/**/*', 'lib/images/**/*' ], copyProjectFiles );
-
 }
 
 /* task exports */
-exports.watch = watch
-exports.build = gulp.series( gulp.parallel( buildContentCSS, buildContentJS, buildBackgroundJS, buildPopupJS, buildOptionsCSS, buildOptionsJS ), copyProjectFiles )
-exports.package = package
+const build = gulp.series( gulp.parallel( buildContentCSS, buildContentJS, buildBackgroundJS, buildPopupJS, buildOptionsCSS, buildOptionsJS ), copyProjectFiles );
+
+// Gulp 3 compatible task registration
+gulp.task('watch', watch);
+gulp.task('build', build);
+gulp.task('default', build);
+gulp.task('package', createDistributionZip);
+
+// Also keep exports for Gulp 4 CLI
+export { watch, build, createDistributionZip as package };
+export default build;

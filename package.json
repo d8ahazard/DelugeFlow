@@ -1,6 +1,6 @@
 {
   "name": "DelugeFlow",
-  "version": "0.70.0",
+  "version": "0.80.0",
   "description": "Author: S Bussetti",
   "repository": {
     "type": "git",
@@ -13,14 +13,14 @@
   },
   "homepage": "https://github.com/d8ahazard/DelugeFlow",
   "devDependencies": {
-    "gulp": "^4.0.0",
+    "gulp": "^5.0.1",
     "gulp-concat": "^2.6.1",
-    "gulp-copy": "0.0.2",
-    "gulp-notify": "^2.2.0",
+    "gulp-copy": "^5.0.0",
+    "gulp-notify": "^5.0.0",
     "gulp-plumber": "^1.1.0",
     "gulp-sourcemaps": "^2.6.4",
-    "gulp-uglify": "^2.0.0",
+    "gulp-terser": "^2.1.0",
     "gulp-uglifycss": "^1.0.6",
-    "gulp-zip": "^3.2.0"
+    "gulp-zip": "^6.1.0"
   }
 }
